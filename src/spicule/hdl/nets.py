@@ -16,6 +16,8 @@ ends and in the order written, as in Verilog. It is not a Python list slice::
 An index outside the bus, and indexing or unpacking a scalar, raise `HdlError`.
 """
 
+from __future__ import annotations
+
 from collections.abc import Iterator
 from typing import override
 

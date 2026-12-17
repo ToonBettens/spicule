@@ -19,7 +19,7 @@ from dataclasses import dataclass, fields
 from decimal import Decimal
 from functools import cache
 from types import NoneType, UnionType
-from typing import Any, Literal, get_args, get_origin, get_type_hints
+from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from spicule.ir.connections import OPEN, NetBit, bits, canonical_pieces, nets, signal_bits, width
 from spicule.ir.expressions import FUNCTIONS, param_refs
@@ -151,8 +151,13 @@ def _hints(cls: type) -> dict[str, Any]:
     return get_type_hints(cls)
 
 
+def _is_union(tp: Any) -> bool:
+    # Before 3.14, `Literal[...] | None` is a typing.Union, not a types.UnionType.
+    return get_origin(tp) in (Union, UnionType)
+
+
 def _type_name(tp: Any) -> str:
-    if isinstance(tp, UnionType):
+    if _is_union(tp):
         return " | ".join(_type_name(t) for t in get_args(tp))
     if get_origin(tp) is Literal:
         return " | ".join(repr(arg) for arg in get_args(tp))
@@ -187,7 +192,7 @@ class _FieldChecker(_Checker):
 
     def check_type(self, value: Any, tp: Any, where: str, cell: str | None, instance: str | None) -> bool:
         """F-1, plus F-5 (finite numbers) and F-6 (operators), which need the type. Recurses into the value."""
-        for option in get_args(tp) if isinstance(tp, UnionType) else (tp,):
+        for option in get_args(tp) if _is_union(tp) else (tp,):
             if get_origin(option) is Literal:
                 if value in get_args(option):
                     return True

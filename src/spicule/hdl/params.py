@@ -25,6 +25,8 @@ stays exactly that. Bools, NaN, infinities and numbers in text are refused, and 
 `300.00000000000004e-3`.
 """
 
+from __future__ import annotations
+
 import math
 from collections.abc import Iterator
 from dataclasses import dataclass

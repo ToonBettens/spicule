@@ -4,6 +4,8 @@ The rules a valid `Netlist` follows are numbered in `docs/ir-spec.md`, and the d
 class is frozen, slotted and keyword-only. Tuples compare in order, and `meta` is ignored by `==`.
 """
 
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal

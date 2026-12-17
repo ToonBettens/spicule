@@ -10,6 +10,8 @@ options are open: any parameter can be given. Their constructors take Python val
 - a list or a tuple of those is a list, of at least one value.
 """
 
+from __future__ import annotations
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal

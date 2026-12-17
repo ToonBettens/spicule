@@ -9,7 +9,7 @@ and as CDL netlists for LVS.
 pip install git+https://github.com/ToonBettens/spicule
 ```
 
-It needs Python 3.14 or newer, and has no dependencies.
+It needs Python 3.12 or newer, and has no dependencies.
 
 ## Example
 

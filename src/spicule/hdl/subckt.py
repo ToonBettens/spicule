@@ -20,6 +20,8 @@ a name. Connections go by keyword, or by position in the cell's port order::
     buf = Inv()(vdd, gnd, y, z)
 """
 
+from __future__ import annotations
+
 from itertools import count
 from typing import Any
 

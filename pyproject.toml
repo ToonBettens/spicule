@@ -1,6 +1,6 @@
 [project]
 name = "spicule"
-version = "0.1.0"
+version = "0.1.1"
 description = "Analog circuit HDL in Python"
 readme = "README.md"
 license = "MIT"
@@ -8,7 +8,7 @@ license-files = ["LICENSE"]
 authors = [
     { name = "ToonBettens", email = "toon.bettens@outlook.com" }
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 keywords = ["analog", "circuit", "HDL", "SPICE", "Spectre", "CDL", "netlist", "EDA"]
 dependencies = []
 
@@ -27,7 +27,7 @@ build-backend = "uv_build"
 module-name = "spicule"
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py312"
 src = ["src", "tests"]
 line-length = 120
 
@@ -72,7 +72,7 @@ quote-style = "double"
 docstring-code-format = true  # docstrings will embed HDL examples
 
 [tool.ty.environment]
-python-version = "3.14"  # match requires-python's floor, not whatever's installed locally
+python-version = "3.12"  # match requires-python's floor, not whatever's installed locally
 python-platform = "all"  # pure Python, no OS-specific code: don't let ty assume the current OS
 root = ["src"]
 
