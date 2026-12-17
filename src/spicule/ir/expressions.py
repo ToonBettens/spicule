@@ -1,4 +1,4 @@
-"""Expressions and numbers as text (spec 7.2 and 7.3).
+"""Expressions and numbers as text (`ir-spec.md` 7.2 and 7.3).
 
 The IR holds expressions as trees. Text is how writers print them and hand-built IR spells them:
 `parse_expression` builds a tree from text, `format_expression` writes it back.
@@ -43,7 +43,17 @@ class ExpressionError(ValueError):
 
 
 def parse_number(text: str) -> Decimal:
-    """Parse a number in the grammar of spec 7.3 into an exact `Decimal`. No scale factors."""
+    """Parse a number into an exact `Decimal`.
+
+    Args:
+        text: A number in the grammar of `ir-spec.md` 7.3, such as `"1.5e-6"`. No scale factors such as `1.5u`.
+
+    Returns:
+        The exact value.
+
+    Raises:
+        ExpressionError: The text is not a number in that grammar.
+    """
     if not NUMBER_PATTERN.fullmatch(text):
         raise ExpressionError(f"not a number: {text!r}")
     try:
@@ -53,9 +63,19 @@ def parse_number(text: str) -> Decimal:
 
 
 def format_number(value: Decimal) -> str:
-    """
-    The canonical text of a number (spec 7.3): engineering notation, with the fewest exact mantissa digits,
-    1 <= |mantissa| < 1000 and an exponent that is a multiple of 3. Exponent 0 is written plainly, zero as `0`.
+    """The canonical text of a number (`ir-spec.md` 7.3).
+
+    Engineering notation, with the fewest exact mantissa digits, 1 <= |mantissa| < 1000 and an exponent that is a
+    multiple of 3. Exponent 0 is written plainly, zero as `0`. Equal numbers always print the same.
+
+    Args:
+        value: A finite number.
+
+    Returns:
+        The text, such as `"750e-3"` or `"4.7e3"`.
+
+    Raises:
+        ValueError: The number is not finite.
     """
     if not value.is_finite():
         raise ValueError(f"not a finite number: {value}")
@@ -178,7 +198,17 @@ class _Parser:
 
 
 def parse_expression(text: str) -> Expression:
-    """Parse text in the grammar of spec 7.2 into an `Expression`. Raises `ExpressionError` with the column."""
+    """Parse an expression from text.
+
+    Args:
+        text: An expression in the grammar of `ir-spec.md` 7.2, such as `"2*nfin + 1"`.
+
+    Returns:
+        The expression as a tree. A unary `+` is dropped.
+
+    Raises:
+        ExpressionError: The text doesn't follow the grammar, naming the column.
+    """
     return Expression(root=_Parser(text).parse())
 
 
@@ -189,11 +219,15 @@ _STRENGTH = {"+": 1, "-": 1, "*": 2, "/": 2, "neg": 3, "atom": 4}
 
 
 def format_expression(expression: Expression | Expr, *, functions: Mapping[str, str] | None = None) -> str:
-    """
-    The text of an expression, with only the parentheses it needs. `parse_expression` reads it back.
+    """The text of an expression, with only the parentheses it needs. `parse_expression` reads it back.
 
-    `functions` lets a dialect spell a function differently: a template per function name, with `{0}`, `{1}` for
-    the arguments, e.g. `{"pow": "({0})**({1})"}`. The result is treated as an atom.
+    Args:
+        expression: An expression, or one node of its tree.
+        functions: How a dialect spells a function differently: a template per function name, with `{0}`, `{1}`
+            for the arguments, such as `{"pow": "({0})**({1})"}`. The result is treated as an atom.
+
+    Returns:
+        The text, with numbers in their canonical form.
     """
     root = expression.root if isinstance(expression, Expression) else expression
     return _render(root, 0, functions or {})
@@ -247,9 +281,17 @@ def param_refs(expression: Expression | Expr) -> list[str]:
 
 
 def number(value: str | int | Decimal) -> Expression:
-    """
-    A plain number as an `Expression`. A negative number becomes a negation of its magnitude. A float is refused: its
-    binary value isn't the number it prints as.
+    """A plain number as an `Expression`.
+
+    Args:
+        value: The number, as text in the grammar of `ir-spec.md` 7.3, an int or a `Decimal`. A float is refused,
+            since its binary value isn't the number it prints as.
+
+    Returns:
+        The expression. A negative number becomes a negation of its magnitude.
+
+    Raises:
+        ExpressionError: Anything else, or a number that isn't finite.
     """
     if isinstance(value, str):
         d = parse_number(value)

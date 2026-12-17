@@ -65,9 +65,11 @@ def bits(pieces: Iterable[Piece], cell_nets: Mapping[str, Signal]) -> list[Bit]:
 
 
 def canonical_pieces(bit_list: list[Bit], cell_nets: Mapping[str, Signal]) -> tuple[Piece, ...]:
-    """
-    The canonical pieces for a list of bits (spec 6.3): scanning left to right, each piece is the longest run of
-    one bus stepping by +1 or -1 throughout, a scalar bit on its own, or the longest run of open bits.
+    """The canonical pieces for a list of bits (`ir-spec.md` 6.3, rule C-5).
+
+    Scanning left to right, each piece is the longest run of one bus stepping by +1 or -1 throughout, a scalar bit on
+    its own, or the longest run of open bits. A run that is exactly the whole bus in its declared direction has no
+    range.
     """
     pieces: list[Piece] = []
     i = 0

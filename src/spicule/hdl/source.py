@@ -18,9 +18,14 @@ class Source:
     line: int
 
     def text(self, root: Path | None = None) -> str:
-        """
-        `file:line`, with the file relative to `root`. Without `root`, relative to the file's project: the nearest
-        directory with a `pyproject.toml`, or else the directory above its top-level package.
+        """The line as `file:line`.
+
+        Args:
+            root: The directory the path is relative to. Without it, the file's project: the nearest directory with
+                a `pyproject.toml`, or else the directory above its top-level package.
+
+        Returns:
+            `file:line`, relative where possible. A file outside `root` keeps its full path.
         """
         path = Path(self.file)
         if not path.is_absolute() or not path.exists():
@@ -62,7 +67,15 @@ def caller() -> Source | None:
 
 
 class HdlError(Exception):
-    """An error in an HDL description, pointing at the lines that caused it."""
+    """An error in an HDL description, pointing at the lines that caused it.
+
+    The HDL raises it as soon as a mistake can be known, mostly at the line that makes it. A netlist rule broken at
+    `elaborate` is reported the same way, at the lines of the cells and instances involved.
+
+    Attributes:
+        message: The message without the lines.
+        sources: The `Source` lines involved, printed below the message as `at file:line`.
+    """
 
     def __init__(self, message: str, *sources: Source | None):
         self.message = message
@@ -72,7 +85,10 @@ class HdlError(Exception):
 
 
 class HdlWarning(UserWarning):
-    """A warning about an HDL description, such as a floating net (`elaborate(..., lint=True)`)."""
+    """A warning about an HDL description that stays valid, such as a floating net (`elaborate(..., lint=True)`).
+
+    It goes through Python's `warnings`, so it is printed by default, can be filtered, and `pytest.warns` catches it.
+    """
 
 
 def check_identifier(name: object, what: str, source: Source | None) -> str:

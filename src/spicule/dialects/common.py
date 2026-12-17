@@ -26,6 +26,7 @@ class NetNames:
                 self.used.add(name)
 
     def spell(self, bit: NetBit) -> str:
+        """The text name of one bit: `0` for ground, a scalar by its name, a bus bit through `bus_format`."""
         if self.ground is not None and bit == NetBit(self.ground, None):
             return "0"
         if bit.index is None:
@@ -47,6 +48,7 @@ class NetNames:
         return out
 
     def fresh(self, prefix: str) -> str:
+        """A new net name, `prefix` and the first number not used yet in this cell."""
         k = 0
         while f"{prefix}{k}" in self.used:
             k += 1

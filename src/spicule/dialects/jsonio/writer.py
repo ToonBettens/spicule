@@ -14,7 +14,18 @@ from spicule.sim import validate as validate_simulation
 
 
 def write(design: Netlist | Simulation) -> str:
-    """`design` as JSON text. Only a valid netlist or simulation can be written."""
+    """Write a netlist or a simulation as JSON text.
+
+    Args:
+        design: A netlist or a simulation. It is validated first.
+
+    Returns:
+        The text, indented, ending in a newline. `read` gives back an equal value, with its `meta` intact.
+
+    Raises:
+        ValidationError: The netlist breaks a rule.
+        SimulationError: The simulation breaks a rule.
+    """
     if isinstance(design, Simulation):
         validate_simulation(design)
         return _text(_simulation_data(design))

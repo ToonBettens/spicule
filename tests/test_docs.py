@@ -12,10 +12,14 @@ BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.M |
 
 
 @pytest.mark.parametrize("path", ["README.md", "docs/guide.md"])
-def test_examples(path: str):
-    """Python blocks share one namespace per file. A `text` block right after one is its output."""
+def test_examples(path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Python blocks share one namespace per file. A `text` block right after one is its output.
+
+    The blocks run in a temporary folder, since the guide writes decks.
+    """
     file = ROOT / path
     source = file.read_text()
+    monkeypatch.chdir(tmp_path)
     namespace: dict = {"__name__": "__main__"}
     for block in BLOCK.finditer(source):
         padding = "\n" * source.count("\n", 0, block.start(1))  # So that errors point at the line in the file.

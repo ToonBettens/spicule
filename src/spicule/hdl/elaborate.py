@@ -1,15 +1,4 @@
-"""Elaboration: subckts to a validated `ir.Netlist`.
-
-`elaborate(*tops)` leaves the subckts unchanged. It
-
-1. collects every cell the tops use, leaves first, and refuses cycles,
-2. refuses two different cells with one name, since names are final in the IR,
-3. converts connections to canonical pieces and parameter values to expressions,
-4. fills `meta.origin` of cells and instances with `file:line`,
-5. validates the netlist.
-
-Problems raise `HdlError` with the Python lines involved, including rules the netlist breaks.
-"""
+"""Elaboration: subckts to a validated `ir.Netlist`."""
 
 import warnings
 from collections.abc import Collection
@@ -25,12 +14,26 @@ from spicule.hdl.subckt import CellInfo, Instance, SubcktInfo, info
 
 
 def elaborate(*tops: Any, root: str | Path | None = None, lint: bool = False) -> ir.Netlist:
-    """
-    The validated netlist of the subckts `tops` and every cell they use, leaves first.
+    """The validated netlist of the subckts `tops` and every cell they use.
 
-    - `root` is the directory `meta.origin` paths are relative to. Without it, each file's nearest directory with
-      a `pyproject.toml`, or else the directory above its top-level package.
-    - `lint=True` also warns (`HdlWarning`) about floating nets, at the lines of their cells.
+    It collects the cells leaves first, converts connections to their canonical pieces and parameter values to
+    expressions, fills `meta.origin` of cells and instances with `file:line` (the `class` line inside a generator),
+    and validates the result against every rule of `ir-spec.md`. The subckts stay unchanged, and changing one later
+    doesn't touch a netlist already made. Nothing about a dialect is chosen here.
+
+    Args:
+        *tops: The subckts to elaborate.
+        root: The directory that paths in `meta.origin` and in errors are relative to. Without it, each file's
+            nearest directory with a `pyproject.toml`, or else the directory above its top-level package.
+        lint: Also warn about floating nets (rules W-1 to W-3), as `HdlWarning` at the lines of their cells. The
+            netlist stays valid.
+
+    Returns:
+        The netlist, with names exactly as in the HDL.
+
+    Raises:
+        HdlError: No tops, a cycle in the hierarchy, two different cells with one name, a port left unconnected, a
+            net or parameter of another subckt, or any rule the netlist breaks, each at the lines involved.
     """
     if not tops:
         raise HdlError("elaborate() needs at least one subckt", caller())

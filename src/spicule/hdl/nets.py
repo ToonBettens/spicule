@@ -1,7 +1,7 @@
 """Ports, signals, slices, concatenations and open pins.
 
-A bus has real bit indices, msb on the left, in either direction. Indexing uses those
-indices, inclusive on both ends and in the order written. It is not a Python list slice::
+A bus has real bit indices, msb on the left, in either direction. Indexing uses those indices, inclusive on both
+ends and in the order written, as in Verilog. It is not a Python list slice::
 
     d = h.Port(msb=7, lsb=4)    # d<7:4>
     d[5]                        # d<5>
@@ -12,9 +12,12 @@ indices, inclusive on both ends and in the order written. It is not a Python lis
     h.Concat(a, d[5:4])         # a's bits, then d<5>, d<4>. In a connection also (a, d[5:4])
     h.NoConn()                  # bits left open on purpose
     a, y = h.Ports(2)           # several nets at once
+
+An index outside the bus, and indexing or unpacking a scalar, raise `HdlError`.
 """
 
 from collections.abc import Iterator
+from typing import override
 
 from spicule import ir
 from spicule.hdl.source import HdlError, Source, caller, check_identifier
@@ -117,16 +120,20 @@ class Net(Connectable):
         return type(self).__name__.lower()
 
     @property
+    @override
     def width(self) -> int:
         return ir.connections.width(self.range)
 
+    @override
     def nets(self) -> tuple[Net, ...]:
         return (self,)
 
     def to_decl(self) -> ir.Signal:
+        """The net's declaration in the IR, as a port or a signal of its subckt."""
         assert self.name is not None
         return ir.Signal(name=self.name, range=self.range)
 
+    @override
     def to_ir(self, port_width: int) -> tuple[ir.Piece, ...]:
         assert self.name is not None
         return (ir.SignalRef(signal=self.name),)
@@ -148,22 +155,62 @@ class Net(Connectable):
 
 
 class Port(Net):
-    """A port of a subckt: `h.Port()` (scalar), `h.Port(width=8)` (<7:0>), `h.Port(msb=0, lsb=3)` (<0:3>)."""
+    """A port of a subckt, a pin in the order declared.
+
+    `h.Port()` is a scalar, `h.Port(width=8)` the bus `<7:0>`, and `h.Port(msb=0, lsb=3)` the bus `<0:3>`, whose
+    bits expand 0, 1, 2, 3. `width=1` is a one-bit bus `<0:0>`, not a scalar.
+
+    Args:
+        width: The number of bits of a bus `<width-1:0>`.
+        msb: The first bit of a bus, given together with `lsb` instead of `width`.
+        lsb: The last bit of a bus.
+        name: The port's name, needed only where no attribute names it, as in the ports of an `External`.
+
+    Raises:
+        HdlError: `width` together with `msb` or `lsb`, only one of `msb` and `lsb`, a negative index, a width
+            below 1, or a name that isn't an identifier.
+    """
 
 
 class Signal(Net):
-    """An internal net of a subckt, declared like a `Port`."""
+    """An internal net of a subckt, declared with the same arguments as a `Port`."""
 
 
 def Ports(count: int, *, width: int | None = None, msb: int | None = None, lsb: int | None = None) -> tuple[Port, ...]:
-    """`count` new ports, all of one shape: `a, y = h.Ports(2)`, `d, q = h.Ports(2, width=4)`."""
+    """Several new ports of one shape: `a, y = h.Ports(2)`, `d, q = h.Ports(2, width=4)`.
+
+    Args:
+        count: How many ports.
+        width: As for `Port`.
+        msb: As for `Port`.
+        lsb: As for `Port`.
+
+    Returns:
+        `count` new ports, each named by the attribute it is assigned to.
+
+    Raises:
+        HdlError: `count` is not an int of at least 1, or the shape is wrong as for `Port`.
+    """
     return tuple(Port(width=width, msb=msb, lsb=lsb) for _ in range(_check_count(count)))
 
 
 def Signals(
     count: int, *, width: int | None = None, msb: int | None = None, lsb: int | None = None
 ) -> tuple[Signal, ...]:
-    """`count` new signals, all of one shape: `a, y = h.Signals(2)`, `d, q = h.Signals(2, width=4)`."""
+    """Several new signals of one shape: `mid, x = h.Signals(2)`, `d, q = h.Signals(2, width=4)`.
+
+    Args:
+        count: How many signals.
+        width: As for `Port`.
+        msb: As for `Port`.
+        lsb: As for `Port`.
+
+    Returns:
+        `count` new signals, each named by the attribute it is assigned to.
+
+    Raises:
+        HdlError: `count` is not an int of at least 1, or the shape is wrong as for `Port`.
+    """
     return tuple(Signal(width=width, msb=msb, lsb=lsb) for _ in range(_check_count(count)))
 
 
@@ -174,7 +221,15 @@ def _check_count(count: object) -> int:
 
 
 class NoConn(Connectable):
-    """Bits deliberately left open. The width comes from the port, unless given (needed inside a `Concat`)."""
+    """Bits left open on purpose. Writers give each open bit a net of its own, so open pins never short.
+
+    Args:
+        width: The number of open bits. Without it, the width is the port's, which a `Concat` can't know, so
+            inside one it is needed.
+
+    Raises:
+        HdlError: `width` is not an int of at least 1.
+    """
 
     def __init__(self, width: int | None = None):
         self.source = caller()
@@ -183,9 +238,11 @@ class NoConn(Connectable):
         self._width = width
 
     @property
+    @override
     def width(self) -> int | None:
         return self._width
 
+    @override
     def to_ir(self, port_width: int) -> tuple[ir.Piece, ...]:
         return (ir.NoConnect(width=self._width or port_width),)
 
@@ -194,7 +251,19 @@ class NoConn(Connectable):
 
 
 class Slice(Connectable):
-    """Bits `<msb:lsb>` of a bus port or signal, in the order written. `d[7:4]` is short for `h.Slice(d, 7, 4)`."""
+    """Bits `<msb:lsb>` of a bus port or signal, in the order written. `d[7:4]` is short for `h.Slice(d, 7, 4)`.
+
+    A slice can be indexed again, inside its own range, and unpacks into its bits. It only has a meaning as a
+    connection, so a public attribute of a subckt can't hold one.
+
+    Args:
+        net: A bus port or signal.
+        msb: The first bit, by its index in the bus.
+        lsb: The last bit, by its index in the bus.
+
+    Raises:
+        HdlError: `net` is a scalar, or a bit is outside the bus.
+    """
 
     def __init__(self, net: Net, msb: int, lsb: int):
         self.source = caller()
@@ -204,9 +273,11 @@ class Slice(Connectable):
         self.net = net
 
     @property
+    @override
     def width(self) -> int:
         return ir.connections.width(self.range)
 
+    @override
     def nets(self) -> tuple[Net, ...]:
         return (self.net,)
 
@@ -218,6 +289,7 @@ class Slice(Connectable):
     def __iter__(self) -> Iterator[Slice]:
         return iter([Slice(self.net, i, i) for i in ir.connections.indices(self.range)])
 
+    @override
     def to_ir(self, port_width: int) -> tuple[ir.Piece, ...]:
         assert self.net.name is not None
         return (ir.SignalRef(signal=self.net.name, range=self.range),)
@@ -227,9 +299,16 @@ class Slice(Connectable):
 
 
 class Concat(Connectable):
-    """
-    Parts in expansion order, as written: `h.Concat(a, b[3:2], h.NoConn(2))`. A tuple is a concatenation too, in a
-    connection or as a part: `x=(a, b[3:2], h.NoConn(2))`.
+    """Parts joined in expansion order, as written: `h.Concat(a, b[3:2], h.NoConn(2))`.
+
+    Its first bit meets the first bit of the port it connects to. A tuple is a concatenation too, in a connection or
+    as a part: `x=(a, b[3:2], h.NoConn(2))`.
+
+    Args:
+        *parts: Nets, slices, `NoConn`s with a width, concatenations or tuples.
+
+    Raises:
+        HdlError: No parts, a part that can't be connected, or a `NoConn` without a width.
     """
 
     def __init__(self, *parts: Connectable | tuple):
@@ -252,12 +331,15 @@ class Concat(Connectable):
         self._width = total
 
     @property
+    @override
     def width(self) -> int:
         return self._width
 
+    @override
     def nets(self) -> tuple[Net, ...]:
         return tuple(net for part in self.parts for net in part.nets())
 
+    @override
     def to_ir(self, port_width: int) -> tuple[ir.Piece, ...]:
         return tuple(piece for part in self.parts for piece in part.to_ir(port_width))
 

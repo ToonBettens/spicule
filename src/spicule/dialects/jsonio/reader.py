@@ -31,9 +31,19 @@ from spicule.sim import validate as validate_simulation
 
 
 def read(text: str) -> Netlist | Simulation:
-    """
-    The netlist or simulation in JSON `text`, as its `format` says. Raises `FormatError` if the text doesn't have the
-    shape of such a file, `ValidationError` if a netlist breaks a rule, and `SimulationError` if a simulation does.
+    """Read a netlist or a simulation from JSON text, as its `format` says.
+
+    Args:
+        text: The text of a file written by `write`.
+
+    Returns:
+        The netlist or simulation, validated.
+
+    Raises:
+        FormatError: Text that isn't JSON, another format or version, a missing or unknown field, or an unknown
+            `kind`, naming where in the file.
+        ValidationError: A netlist that breaks a rule.
+        SimulationError: A simulation that breaks a rule.
     """
     try:
         data = json.loads(text)

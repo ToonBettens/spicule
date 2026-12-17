@@ -1,7 +1,8 @@
 """Netlist parameters and expressions.
 
 A netlist parameter is written into the netlist and evaluated by the simulator. Python operators on it don't
-calculate: they build an expression tree, written out for the simulator::
+calculate: `+ - * /`, unary `-` and `**` (written as `pow`) build an expression tree, written out for the simulator.
+Functions are in `fn`::
 
     nfin = h.Param(default=2)
     w = h.Param(default=1e-6)
@@ -15,6 +16,13 @@ The value passed to parameter `r` is a `ParamExpr`: a handle on a tree::
             |     +-- Decimal: 2
             |     +-- Param: nfin
             +-- Param: w
+
+An expression has no truth value, so `if nfin > 2` raises: the simulator evaluates it, not Python.
+
+Numbers are exact. An `int` or `Decimal` stays as it is, and a float goes through its shortest text, so `16e-9`
+stays exactly that. Bools, NaN, infinities and numbers in text are refused, and there are no scale factors such as
+`2u`. Arithmetic done in Python happens before the HDL sees the value: `0.1 + 0.2` is written as
+`300.00000000000004e-3`.
 """
 
 import math
@@ -56,6 +64,7 @@ class ParamExpr:
         return list(dict.fromkeys(_params(self.node)))  # A `Param` hashes by identity
 
     def to_ir(self) -> ir.Expression:
+        """The expression in the IR. Every parameter in it must have its name by now."""
         return ir.Expression(root=_to_ir(self.node))
 
     def __repr__(self) -> str:
@@ -110,9 +119,16 @@ class ParamExpr:
 
 
 class Param(ParamExpr):
-    """
-    A netlist parameter of a subckt: a number with a default, `h.Param(1e3)`. No instance has to set it. The
-    default may use parameters declared before it. A parameter is also the smallest expression: itself, as a leaf.
+    """A netlist parameter of a subckt: a number with a default, `h.Param(1e3)`.
+
+    No instance has to set it. A parameter is also the smallest expression, so arithmetic on it builds a
+    `ParamExpr`. A text choice is not a netlist parameter but a build parameter of a generator.
+
+    Args:
+        default: A number, or an expression over parameters of the same subckt declared before it.
+
+    Raises:
+        HdlError: The default is text or not a finite number.
     """
 
     def __init__(self, default: Any):
@@ -131,6 +147,7 @@ class Param(ParamExpr):
         self.owner = owner
 
     def to_decl(self) -> ir.ParamDecl:
+        """The parameter's declaration in the IR."""
         assert self.name is not None
         return ir.ParamDecl(name=self.name, default=self.default.to_ir())
 
@@ -147,38 +164,50 @@ def _call(function: str, *args: Any) -> ParamExpr:
 
 
 class fn:
-    """Functions for netlist parameter expressions (spec section 7.2)."""
+    """Functions for netlist parameter expressions: `h.fn.max(l, 20e-9)`.
+
+    Each takes numbers or expressions and gives an expression, written out for the simulator. A value that is
+    neither raises `HdlError`.
+    """
 
     @staticmethod
     def abs(x: Any) -> ParamExpr:
+        """The absolute value of `x`."""
         return _call("abs", x)
 
     @staticmethod
     def sqrt(x: Any) -> ParamExpr:
+        """The square root of `x`."""
         return _call("sqrt", x)
 
     @staticmethod
     def exp(x: Any) -> ParamExpr:
+        """E to the power `x`."""
         return _call("exp", x)
 
     @staticmethod
     def ln(x: Any) -> ParamExpr:
+        """The natural logarithm of `x`."""
         return _call("ln", x)
 
     @staticmethod
     def log10(x: Any) -> ParamExpr:
+        """The base-10 logarithm of `x`."""
         return _call("log10", x)
 
     @staticmethod
     def min(x: Any, y: Any) -> ParamExpr:
+        """The smaller of `x` and `y`."""
         return _call("min", x, y)
 
     @staticmethod
     def max(x: Any, y: Any) -> ParamExpr:
+        """The larger of `x` and `y`."""
         return _call("max", x, y)
 
     @staticmethod
     def pow(x: Any, y: Any) -> ParamExpr:
+        """`x` to the power `y`, also written `x ** y`."""
         return _call("pow", x, y)
 
 
@@ -235,6 +264,7 @@ def refs(value: HdlValue) -> list[Param]:
 
 
 def value_ir(value: HdlValue) -> ir.Value:
+    """A parameter value in the IR."""
     return value if isinstance(value, str) else value.to_ir()
 
 

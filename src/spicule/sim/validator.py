@@ -1,4 +1,4 @@
-"""The validator: checks a `Simulation` against the rules of docs/sim-spec.md, after its netlist against the IR's."""
+"""The validator: checks a `Simulation` against its rules, after its netlist against the IR's."""
 
 from typing import Any
 
@@ -10,7 +10,29 @@ from spicule.sim.model import Analysis, Include, Options, Param, Raw, Simulation
 
 
 def validate(simulation: Simulation) -> None:
-    """Raise `SimulationError` at the first broken rule, or `ValidationError` if the netlist breaks one of its own."""
+    """Check a simulation. Writers call it first.
+
+    The netlist is checked first, against the rules of `ir-spec.md`. Then the simulation's own rules, whose ids the
+    errors give:
+
+    - S-1: `netlist` is a `Netlist`, and `top` names a `Subckt` of it.
+    - S-2: `ground` names a scalar net of `top`.
+    - S-3: A name in `params` is declared by `top`. Its value refers only to parameters declared before it, as a
+      default does.
+    - S-4: `options` is an `Options`, and `analyses` and `children` hold `Analysis` and `Raw`. Names, types and
+      parameter names are identifiers. A list has at least one value.
+    - S-5: The instances of `top`, the options and the analyses have different names. So do the children of one
+      analysis.
+    - S-6: `includes` holds `Include`. A path is one line of text, and a section is an identifier.
+    - S-7: A save is one name without spaces. Raw text isn't empty.
+
+    Args:
+        simulation: The simulation to check.
+
+    Raises:
+        SimulationError: At the first broken rule of the simulation.
+        ValidationError: The netlist breaks a rule of its own.
+    """
     if not isinstance(simulation, Simulation):
         raise SimulationError(f"expected a Simulation, got {type(simulation).__name__}")
     if not isinstance(simulation.netlist, Netlist):

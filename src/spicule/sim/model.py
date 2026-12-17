@@ -1,9 +1,13 @@
-"""A simulation: a circuit, and what to do with it. The rules are in docs/sim-spec.md.
+"""A simulation: a circuit, and what to do with it. The rules are in `validate`.
 
-Frozen dataclasses, like the IR. Spectre owns the names of analyses and of their parameters, so analyses and options
-are open: any parameter can be given. Their constructors take Python values and hold exact ones, so a value is a number
-or `ir.Expression` (an `ir.Expression`), a text, or a list of those. A float goes through its shortest text: `1.6e-08`
-is exactly 16e-9.
+Frozen dataclasses, like the IR. The simulator owns the names of analyses and of their parameters, so analyses and
+options are open: any parameter can be given. Their constructors take Python values and hold exact ones:
+
+- an `int`, `float` or `Decimal` becomes an exact number, held as an `ir.Expression`. A float goes through its
+  shortest text, so `1.6e-08` is exactly 16e-9,
+- an `ir.Expression` stays itself: `ir.expr("2*vdd")`,
+- a `str` is a text,
+- a list or a tuple of those is a list, of at least one value.
 """
 
 from collections.abc import Mapping, Sequence
@@ -18,7 +22,7 @@ type SimValue = Value | tuple[Value, ...]
 
 
 class SimulationError(ValueError):
-    """A simulation that breaks a rule (`sim-spec.md`), or a value it can't hold."""
+    """A simulation that breaks a rule of `validate`, or a value it can't hold."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +35,12 @@ class Param:
 
 @dataclass(frozen=True, slots=True)
 class Include:
-    """A file to include, such as a PDK's models, with the section to read."""
+    """A file to include, such as a PDK's models, with the section to read: `Include("models.scs", section="tt")`.
+
+    Attributes:
+        path: The file, as the simulator will read it. A relative path is relative to where the simulator runs.
+        section: The section of the file to read, such as a process corner.
+    """
 
     path: str
     section: str | None = None
@@ -39,14 +48,26 @@ class Include:
 
 @dataclass(frozen=True, slots=True)
 class Raw:
-    """Simulator text, written as it is. Nothing checks it, and every line of it is the simulator's."""
+    """Simulator text, written as it is, for anything the structure doesn't cover.
+
+    Nothing checks it beyond not being empty, and every line of it is the simulator's. In `analyses` or `children` it
+    keeps its place among the analyses.
+    """
 
     text: str
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class Options:
-    """The simulator's options: `Options("opts", temp=27, reltol=1e-4)`."""
+    """The simulator's options: `Options("opts", temp=27, reltol=1e-4)`.
+
+    Args:
+        name: The name of the options statement.
+        **params: The options, by the simulator's names, with values as described in `spicule.sim.model`.
+
+    Raises:
+        SimulationError: A value it can't hold.
+    """
 
     name: str
     params: tuple[Param, ...]
@@ -58,9 +79,21 @@ class Options:
 
 @dataclass(frozen=True, slots=True, init=False)
 class Analysis:
-    """
-    One analysis, by its name and the simulator's type: `Analysis("tr", "tran", stop=1e-9)`. A sweep or a Monte Carlo
-    run holds the analyses it repeats in `children`.
+    """One analysis, by its name and the simulator's type: `Analysis("tr", "tran", stop=1e-9)`.
+
+    There is one class for every type, since the simulator owns the types and their parameters. A writer refuses a
+    type its dialect doesn't know, so `trann` is caught when writing. A wrong parameter name is caught by the
+    simulator.
+
+    Args:
+        name: The analysis's name in the deck.
+        type: The simulator's analysis type, such as `"dc"`, `"tran"`, `"sweep"` or `"montecarlo"`.
+        children: The analyses a sweep or a Monte Carlo run repeats, and `Raw` text among them.
+        **params: The analysis's parameters, by the simulator's names, with values as described in
+            `spicule.sim.model`.
+
+    Raises:
+        SimulationError: `children` is not a list, or a value it can't hold.
     """
 
     name: str
@@ -77,10 +110,27 @@ class Analysis:
 
 @dataclass(frozen=True, slots=True, init=False)
 class Simulation:
-    """
-    What to do with `netlist`: its cell `top` is the circuit, and its net `ground` is the reference node. `params`
-    overrides parameters that `top` declares. `raw` lines come before the options, and a `Raw` in `analyses` keeps its
-    place among them.
+    """A circuit, and what to do with it: the input of a deck.
+
+    `spectre.write(simulation)` writes the deck, and `validate` checks it first. Only the cells below `top` are part
+    of the simulation, so one netlist can hold several testbenches.
+
+    Args:
+        netlist: The circuit, as `h.elaborate` gives it.
+        top: The subckt that is the circuit. Its instances go at the top level of the deck.
+        ground: The net of `top` that is the reference node, `0` in Spectre. A simulation without one doesn't run.
+        params: New values for parameters that `top` declares, as numbers or expressions. Text is refused, even
+            `"3"`.
+        includes: Files to include, such as models.
+        options: The simulator's options, or `None`.
+        saves: What to save, in the simulator's spelling, such as `"y"` or `"dut.mp:d"`. Written as given.
+        raw: Simulator text before the options, written as given, such as `statistics` blocks. An item can have
+            several lines.
+        analyses: The analyses, in the order they run, and `Raw` text whose place among them matters.
+
+    Raises:
+        SimulationError: A field that should be a list isn't, or `params` holds a value it can't hold. The other
+            rules are checked by `validate`.
     """
 
     netlist: Netlist

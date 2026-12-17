@@ -21,15 +21,24 @@ from spicule.sim import Simulation
 
 
 def write(netlist: Netlist, *, bus_format: str = BUS_FORMAT, origins: bool = False) -> str:
-    """
-    Write `netlist` as CDL text: every subcircuit as a `.SUBCKT`, nothing at the top level. The arguments shared with
-    other writers mean the same there.
+    """Write a netlist as CDL text, for LVS: every subcircuit as a `.SUBCKT`, nothing at the top level.
 
-    - `bus_format` spells bus bits, with `{name}` and `{index}`.
-    - `origins=True` writes each cell's and instance's `meta.origin` as a comment.
+    Every instance name gets its element letter in front (`mn` becomes `Mmn`), since Calibre reads the element type
+    from the first letter. External cells aren't written: their definitions come from elsewhere.
 
-    Every instance name gets its element letter in front (`mn` becomes `Mmn`), since Calibre reads the element
-    type from the first letter.
+    Args:
+        netlist: The netlist. It is validated first.
+        bus_format: How bus bits are spelled, with `{name}` and `{index}`.
+        origins: Write each cell's and instance's `meta.origin` as a comment.
+
+    Returns:
+        The text, ending in `.END` and a newline.
+
+    Raises:
+        ValidationError: The netlist breaks a rule of `ir-spec.md`.
+        WriterError: A simulation, since LVS has no analyses, or something valid that CDL can't express: an unknown
+            built-in, a built-in without its value, or two names that differ only in case, which Calibre reads as
+            one.
     """
     if isinstance(netlist, Simulation):
         raise WriterError("CDL has no analyses, so it can't write a simulation: write its netlist")

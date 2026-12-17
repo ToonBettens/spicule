@@ -1,7 +1,8 @@
 """External cells: PDK devices, foreign subcircuits and simulator built-ins.
 
-An external cell is defined elsewhere, so it declares only its name, how a netlist calls it (`element`) and its ports,
-in order: as one string, or as a list of strings and `h.Port(name=...)`. A PDK package is a list of these::
+An external cell is defined elsewhere, in a PDK, an IP netlist or the simulator, so its definition is never written.
+It declares only its name, how a netlist calls it (`element`) and its ports in pin order. A PDK package is a list of
+these::
 
     nch = h.External("nch", h.MOS, "d g s b")
     sram = h.External("sram", h.SUBCKT, "addr[5:0] clk")
@@ -50,7 +51,22 @@ def _parse_ports(text: str, source: Source | None) -> list[Port]:
 
 
 class External(CellInfo):
-    """A cell defined elsewhere. See `spicule.hdl.external`."""
+    """A cell defined elsewhere, known by its interface only. See `spicule.hdl.external`.
+
+    Calling it with parameters gives a `CellCall`, as for a subckt. Any parameter may be set: a `str` is a text
+    value, anything else a number or an expression.
+
+    Args:
+        name: The cell's name in the netlist, exactly as the PDK or simulator spells it.
+        element: How a netlist calls the cell: `h.SUBCKT`, `h.MOS`, `h.DIODE`, `h.BIPOLAR`, `h.RESISTOR`,
+            `h.CAPACITOR`, `h.INDUCTOR` or `h.BUILTIN`. A CDL netlist, for example, starts an instance line with
+            `X`, `M`, `D`, `Q`, `R`, `C` or `L` accordingly.
+        ports: The ports in pin order, as one string such as `"d g s b"` or `"addr[5:0] clk"`, or as a list that
+            may mix such strings with `h.Port(name=...)`.
+
+    Raises:
+        HdlError: A name that isn't an identifier, an unknown element, a malformed or repeated port.
+    """
 
     def __init__(self, name: str, element: ir.Element, ports: str | Sequence[str | Port] = ()):
         self.source = caller()
@@ -79,6 +95,7 @@ class External(CellInfo):
         return checked
 
     def to_ir(self, origin: str | None = None) -> ir.External:
+        """The cell in the IR, with `origin` as its source line."""
         return ir.External(
             name=self.name,
             element=self.element,

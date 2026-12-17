@@ -17,7 +17,11 @@ value, and each gets its own cell, named by the format on the decorator. The for
 
     dut = invbank(n=4)(nfin=6)(din, mid, vdd, vss)  # build parameters, netlist parameters, connections
 
-Build parameters never reach the IR. The cell can declare netlist parameters as any cell does.
+Build parameters never reach the IR. The cell can declare netlist parameters as any cell does. Equal values give the
+same cell, with defaults filled in, so `invbank()` is `invbank(n=4)`.
+
+A value that changes the structure, or is text, is a build parameter. A number the simulator may vary is a netlist
+parameter. A family of external cells needs no generator: a dict of `h.External`s will do.
 """
 
 import inspect
@@ -32,7 +36,24 @@ from spicule.hdl.subckt import SubcktMeta, new_serial
 
 
 def generator[**P, C](name: str) -> Callable[[Callable[P, C]], Callable[P, C]]:
-    """A decorator that makes a function a generator, with `name` as the format of its cell names."""
+    """A decorator that makes a function a generator of subckts. See `spicule.hdl.generator`.
+
+    The function returns a new subckt, and runs once per distinct set of argument values. Its arguments must be
+    hashable, so a tuple instead of a list.
+
+    Args:
+        name: The format of the cell names, in Python's format syntax, so `{n:02d}` works. It is written without
+            `f`, because the values only exist when the generator is called, and it uses every argument.
+
+    Returns:
+        The decorator. The decorated function returns the cell for its arguments.
+
+    Raises:
+        HdlError: At the definition: no format, a format that misses an argument or uses an unknown one, a
+            function without arguments (write a class), or with `*args` or `**kwargs`. At the call: wrong or
+            unhashable arguments, a cell name that isn't an identifier, two values giving one name, a return value
+            that isn't a new subckt, or a call to itself with the same values.
+    """
     if not isinstance(name, str):
         raise HdlError('a generator needs a name format: @h.generator("inv_x{n}")', caller())
 

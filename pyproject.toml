@@ -46,11 +46,17 @@ select = [
     "PT",   # flake8-pytest-style - consistent fixture/parametrize conventions
     "TID",  # flake8-tidy-imports - ban relative imports, so the layering test sees every import as written
     "ERA",  # eradicate - flag commented-out code
+    "D",    # pydocstyle - docstrings on public names, Google convention
 ]
 ignore = [
     "E501",   # line-too-long - prefer to manage by hand
     "PT018",  # forced splitting of assertions
+    "D105",   # magic methods behave as documented on their class
+    "D107",   # a class docstring covers its __init__
 ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
@@ -59,7 +65,7 @@ ban-relative-imports = "all"
 known-first-party = ["spicule"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["PT011"]  # forced match parameter in pytest.raises
+"tests/*" = ["PT011", "D"]  # forced match parameter in pytest.raises; a test's name says what it checks
 
 [tool.ruff.format]
 quote-style = "double"

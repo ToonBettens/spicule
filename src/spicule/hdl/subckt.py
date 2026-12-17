@@ -43,14 +43,16 @@ class CellInfo:
         raise NotImplementedError
 
     def __call__(self, /, **params: Any) -> CellCall:
+        """The first of the two calls that make an instance: the cell with these parameter values."""
         return CellCall(self, self.check_params(params, caller()))
 
 
 class CellCall:
-    """
-    A cell with parameter values, made by calling a cell. Calling it with connections gives an `Instance`, and it can
-    be called any number of times. `params` and `preset` give a new `CellCall` with more filled in, so a partial
-    shared between instances never changes::
+    """A cell with parameter values, made by calling a cell: `inv(nfin=4)`.
+
+    Calling it with connections gives an `Instance`, and it can be called any number of times. It is a partial, in
+    the sense of `functools.partial`: `params` and `preset` give a new `CellCall` with more filled in, so a partial
+    shared between instances never changes. In a class body a partial needs a name starting with `_`::
 
         _p = pch(l=16e-9).preset(b=vdd)
         mp0 = _p(d=y, g=a, s=vdd)
@@ -64,17 +66,53 @@ class CellCall:
         self.presets = presets or {}
 
     def params(self, **values: Any) -> CellCall:
-        """A new `CellCall` with these parameter values added. A value that was already set is overridden."""
+        """A new `CellCall` with these parameter values added.
+
+        Args:
+            **values: Parameter values. A value that was already set is overridden, since it acts as a default.
+
+        Returns:
+            The new `CellCall`. This one stays as it is.
+
+        Raises:
+            HdlError: A parameter a subckt doesn't declare, or a value of the wrong kind.
+        """
         return CellCall(self.cell, self.values | self.cell.check_params(values, caller()), self.presets)
 
     def preset(self, **conns: Any) -> CellCall:
-        """A new `CellCall` with these ports already connected. They can't be connected again."""
+        """A new `CellCall` with these ports already connected.
+
+        Args:
+            **conns: Connections by port name, as for calling it.
+
+        Returns:
+            The new `CellCall`. This one stays as it is.
+
+        Raises:
+            HdlError: A port the cell doesn't have, one already connected, or a width that doesn't fit. A preset port
+                can't be connected again, since wiring a port twice is almost always a mistake.
+        """
         return CellCall(self.cell, self.values, _connect(self.cell, self.presets, conns, caller()))
 
     def __call__(self, /, *conns: Any, **named: Any) -> Instance:
-        """
-        The instance, with these ports connected: by keyword, or by position in the cell's port order, mixable with
-        keywords. A call that connects by position connects every port, and can't follow a preset.
+        """The instance, with these ports connected.
+
+        A connection is a net, a slice, an `h.NoConn()`, or a concatenation, written as `h.Concat(...)` or as a
+        tuple. Every port is connected exactly once, with exactly its width. A port left unconnected, or a net of
+        another subckt, is reported by `elaborate`.
+
+        Args:
+            *conns: Connections by position, in the cell's port order. A call that connects by position connects
+                every port, together with `named`, and can't follow a preset. A bus unpacks over scalar ports:
+                `three()(*d)`. Two ports of the same width can be swapped unnoticed, so this suits small cells.
+            **named: Connections by port name.
+
+        Returns:
+            The instance, complete and never changed after.
+
+        Raises:
+            HdlError: A port the cell doesn't have, a port connected twice or both ways, too many or too few by
+                position, a value that can't be connected, or a width that doesn't fit.
         """
         source = caller()
         targets = {**_by_position(self.cell, self.presets, conns, named, source), **named}
@@ -135,9 +173,7 @@ def _by_position(
 
 
 class Instance:
-    """
-    An instance of a cell inside a subckt, made by calling a `CellCall`. Its connections are fixed when it is made.
-    """
+    """An instance of a cell inside a subckt, made by calling a `CellCall`. Its connections are fixed when made."""
 
     def __init__(self, cell: CellInfo, params: dict[str, HdlValue], conns: _Connections):
         self.source = caller()
@@ -195,6 +231,7 @@ class SubcktInfo(CellInfo):
         return checked
 
     def add(self, name: str, value: Any, source: Source | None) -> None:
+        """Add a port, signal, instance or parameter under `name`, or raise `HdlError` for anything else."""
         if any(name in d for d in (self.ports, self.signals, self.instances, self.params)):
             raise HdlError(f"subckt {self.name} already has an attribute {name!r}", source)
         if isinstance(value, Port):
@@ -241,6 +278,7 @@ class SubcktMeta(type):
         return _ClassBody()
 
     def __new__(mcls, clsname: str, bases: tuple[type, ...], ns: dict[str, Any]):
+        """Make the subckt class and collect its public names into its `SubcktInfo`."""
         source = caller()
         if not bases:  # h.Subckt itself
             return super().__new__(mcls, clsname, bases, ns)
@@ -275,6 +313,7 @@ class SubcktMeta(type):
         raise HdlError(f"attributes can't be removed from subckt {cls.__name__}", caller())
 
     def __call__(cls, /, **params: Any) -> CellCall:
+        """The first of the two calls that make an instance: the subckt with these parameter values."""
         if "__hdl__" not in cls.__dict__:
             raise HdlError("h.Subckt itself can't be instantiated; derive a subckt from it", caller())
         return cls.__hdl__(**params)
@@ -292,21 +331,58 @@ def _attribute_name(cell: type, name: object) -> str:
 
 
 class Subckt(metaclass=SubcktMeta):
-    """Base class of every subckt. See `spicule.hdl.subckt`."""
+    """Base class of every subckt. See `spicule.hdl.subckt`.
+
+    The class name is the cell name, and calling the class with parameter values gives a `CellCall`. No object of
+    the class ever exists: the class is a description. Every public name in the class body is part of the cell, in
+    the order written, and must be a `Port`, a `Signal`, a `Param` or an `Instance`. A name starting with `_` stays
+    out of the cell, for helpers.
+
+    Attributes can also be assigned after the class is made, under the same rules, and `cell["x0"]` is the same as
+    `cell.x0`, for setting and for reading. `h.info(cell)` gives the contents.
+
+    Raises:
+        HdlError: A public name that is anything else, such as `x = 2 * w`, or `y = inv()` without connections. A
+            public name assigned twice. One net, parameter or instance under two names or in two subckts. Deriving
+            from a subckt, deleting an attribute, or calling `h.Subckt` itself. A name that isn't an identifier.
+    """
 
 
 def new_subckt(name: str) -> SubcktMeta:
-    """
-    An empty subckt named `name`, to fill by assigning attributes, for contents that ordinary Python decides::
+    """An empty subckt, to fill by assigning attributes, for contents that ordinary Python decides.
+
+    For example::
 
         m = h.new_subckt("inv_x4")
         m.vdd = h.Port()
+        m[f"x{i}"] = inv()(...)
+
+    Type checkers don't know its attributes, so nets are best also kept in local variables.
+
+    Args:
+        name: The cell name.
+
+    Returns:
+        The subckt, a class like any other.
+
+    Raises:
+        HdlError: `name` is not an identifier.
     """
     return SubcktMeta(name, (Subckt,), {"__module__": __name__})
 
 
 def info(subckt: object) -> SubcktInfo:
-    """The `SubcktInfo` (ports, signals, instances, parameters) of a subckt class."""
+    """The contents of a subckt.
+
+    Args:
+        subckt: A subckt class.
+
+    Returns:
+        Its `name`, `source`, and `ports`, `signals`, `params` and `instances` as dicts by name, in order.
+
+    Raises:
+        HdlError: `subckt` is not a subckt.
+    """
     if not isinstance(subckt, SubcktMeta) or "__hdl__" not in subckt.__dict__:
         raise HdlError(f"{subckt!r} is not a subckt", caller())
     return subckt.__hdl__

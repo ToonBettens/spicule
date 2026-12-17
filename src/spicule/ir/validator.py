@@ -1,4 +1,4 @@
-"""The validator: checks a `Netlist` against the rules of docs/ir-spec.md.
+"""The validator: checks a `Netlist` against the rules of `ir-spec.md`.
 
 Two groups of rules, each with one checker class behind one public function:
 
@@ -81,9 +81,16 @@ _validated: set[int] = set()
 
 
 def validate(netlist: Netlist) -> None:
-    """
-    Raise `ValidationError` unless `netlist` follows every rule of the spec. A netlist object that passed before
-    returns at once, so producers (`elaborate()`) and writers can both call it without doing the work twice.
+    """Check that a netlist follows every rule of `ir-spec.md`.
+
+    A netlist object that passed before returns at once, so producers and writers can both call it without doing the
+    work twice.
+
+    Args:
+        netlist: The netlist to check.
+
+    Raises:
+        ValidationError: The netlist breaks one or more rules, all listed in its `violations`.
     """
     key = id(netlist)  # key by identity instead of hash (cheaper)
     if key in _validated:
@@ -96,7 +103,14 @@ def validate(netlist: Netlist) -> None:
 
 
 def check(netlist: Netlist) -> list[Violation]:
-    """All violations of `netlist`, empty if it is valid. Semantic rules run only once the field rules pass."""
+    """Every broken rule of a netlist, without raising.
+
+    Args:
+        netlist: The netlist to check.
+
+    Returns:
+        The violations, empty if the netlist is valid. Semantic rules run only once the field rules pass.
+    """
     if not isinstance(netlist, Netlist):
         return [Violation(rule="F-1", where="netlist", message=f"expected a Netlist, got {type(netlist).__name__}")]
     return check_fields(netlist) or check_semantics(netlist)
@@ -228,9 +242,9 @@ class _FieldChecker(_Checker):
 
 
 class _SemanticChecker(_Checker):
-    """
-    N-1 to N-4 (names), D-1, D-2 (references), C-1 to C-5 (connections) and A-1 to A-5 (parameters), on a netlist that
-    passes every field rule.
+    """The semantic rules, on a netlist that passes every field rule.
+
+    N-1 to N-4 (names), D-1 and D-2 (references), C-1 to C-5 (connections) and A-1 to A-5 (parameters).
     """
 
     def __init__(self, netlist: Netlist):
@@ -361,9 +375,10 @@ class _SemanticChecker(_Checker):
                     self.instance_params(cell, own, inst, self.netlist.cells[pos])
 
     def instance_params(self, cell: Subckt, own: set[str], inst: Instance, target: Cell) -> None:
-        """
-        A-1 to A-4 for one instance. `own` are the parameters of the containing cell. An `External` target is open:
-        it declares no parameters, and any may be set, as a number or a text (no A-1, no A-3).
+        """A-1 to A-4 for one instance, with `own` the parameters of the containing cell.
+
+        An `External` target is open: it declares no parameters, and any may be set, as a number or a text (no A-1,
+        no A-3).
         """
         where = f"cell {cell.name}, instance {inst.name}"
         closed = isinstance(target, Subckt)
@@ -431,7 +446,14 @@ def _fmt_bit(bit: NetBit) -> str:
 
 
 def lint(netlist: Netlist) -> list[Violation]:
-    """Floating-net warnings W-1 to W-3 of a valid netlist."""
+    """The floating nets of a valid netlist, which stays valid.
+
+    Args:
+        netlist: A valid netlist.
+
+    Returns:
+        Warnings W-1 to W-3 as violations, empty if no net floats. Bits of a `NoConnect` don't count as connected.
+    """
     warnings: list[Violation] = []
     for cell in netlist.cells:
         if not isinstance(cell, Subckt):

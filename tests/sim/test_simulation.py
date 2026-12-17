@@ -1,4 +1,4 @@
-"""A simulation: what its constructors hold, and the rules of docs/sim-spec.md."""
+"""A simulation: what its constructors hold, and the rules of sim.validate."""
 
 from decimal import Decimal
 

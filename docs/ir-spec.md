@@ -1,15 +1,11 @@
-# spicule.ir v1: specification
-
-The model is the Python dataclasses in `src/spicule/ir/model.py`. This document
-describes the model and numbers every rule a valid `Netlist` follows. The
-reasoning behind it, and the alternatives that were weighed, are in
-`ir-decisions.md`.
-
-## 0. Scope
+# The IR
 
 The IR is the circuit part of a SPICE deck in structured, dialect-neutral form:
 subcircuits, instances, nets and parameters. The HDL and other producers make
-it, and writers and tools read it.
+it, and writers and tools read it. This document describes the model, numbers
+every rule a valid `Netlist` follows, and describes the files that hold a
+netlist or a simulation. The model is the Python dataclasses in
+`src/spicule/ir/model.py`, and why it looks this way is in `design.md`.
 
 ## 1. Conventions
 
@@ -97,7 +93,7 @@ A cell's name is its identity and is final: an instance names its cell.
 An `External` is the interface of a cell defined elsewhere: its name and ports
 in pin order, without contents. It stands for a PDK device, an IP block or an
 element of the simulator. Its parameters are not declared (section 7.1), and the
-files that define it are included by a simulation (`sim-spec.md`).
+files that define it are included by a simulation.
 
 To call it, a writer must know what the name refers to, because the first letter
 of a SPICE instance name tells whether `nch` is a subcircuit (`X`) or a
@@ -311,5 +307,20 @@ Text that isn't JSON, another format or version, a missing or unknown field or
 an unknown `kind` raises `FormatError`, naming where in the file. A file with
 the right shape whose netlist breaks a rule raises `ValidationError`.
 
-A simulation has a file of its own, with a netlist in it (`sim-spec.md`, section
-6).
+## 11. The simulation file
+
+`jsonio.write` and `jsonio.read` take and give a `sim.Simulation` too, under
+the same rules as the netlist file. The top level is `{"format":
+"spicule.sim/1", ...}`, with the circuit under `"netlist": {"cells": [...]}`,
+then the simulation's fields: `top`, `ground`, `params`, `includes`, `options`,
+`saves`, `raw` and `analyses`.
+
+| Value | `kind` | Other fields |
+| --- | --- | --- |
+| Item of `analyses` or `children` | `analysis` | `name`, `type`, `params`, `children` |
+| Item of `analyses` or `children` | `raw` | `text` |
+| Parameter value | `expression`, `text` | `text` |
+| Parameter value | `list` | `items`: values |
+
+A simulation that breaks one of its own rules raises `SimulationError`. Those
+rules, S-1 to S-7, are listed with `spicule.sim.validate`.
