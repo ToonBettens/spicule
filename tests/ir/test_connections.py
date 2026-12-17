@@ -66,7 +66,9 @@ def test_canonicalize_rewrites_every_connection():
     blk = ir.External(name="blk", element=ir.Element.SUBCKT, ports=(ir.Signal(name="i", range=ir.Range(msb=7, lsb=0)),))
     netlist = ir.Netlist(cells=(blk, tb))
     fixed = ir.canonicalize(netlist)
-    assert fixed.cells[1].instances[0].connections[0].pieces == (s("d"),)  # ty: ignore[unresolved-attribute]
+    fixed_tb = fixed.cells[1]
+    assert isinstance(fixed_tb, ir.Subckt)
+    assert fixed_tb.instances[0].connections[0].pieces == (s("d"),)
     assert ir.check(fixed) == []
     assert {v.rule for v in ir.check(netlist)} == {"C-5"}
 
